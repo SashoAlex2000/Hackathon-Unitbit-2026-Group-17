@@ -26,3 +26,6 @@ desktop.ini
 
 # --- Logs ---
 *.log
+
+# --- Data files (seeds, exports): not committed for now, see open decision on seed data ---
+*.csv

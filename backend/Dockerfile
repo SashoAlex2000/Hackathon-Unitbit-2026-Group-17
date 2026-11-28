@@ -30,4 +30,8 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# On every container start: reset + seed the database, THEN start the server.
+# `&&`: if the seed fails, the server doesn't start (the error is in `docker compose logs backend`).
+# `exec`: uvicorn replaces the shell, so Ctrl+C / `docker compose stop` reach uvicorn directly
+#         and it stops at once (otherwise Docker waits 10 s and then kills it).
+CMD ["sh", "-c", "python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
