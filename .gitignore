@@ -1,0 +1,28 @@
+# Root .gitignore: rules for the whole repository.
+# Stack-specific rules live in backend/.gitignore and frontend/.gitignore.
+
+# --- Internal working docs (never committed; public docs are kept separately) ---
+/docs_internal/
+
+# --- Secrets / local config (the template is committed) ---
+.env
+.env.*
+!.env.example
+
+# --- Operating system files ---
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- Editors / IDEs ---
+.vscode/
+.idea/
+
+# --- Office lock files (created while a .docx/.xlsx is open) ---
+~$*
+
+# --- Claude Code personal settings ---
+.claude/settings.local.json
+
+# --- Logs ---
+*.log
