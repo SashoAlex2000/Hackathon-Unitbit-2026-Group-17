@@ -17,9 +17,15 @@ class PensionerRepository:
         help_reason: str | None = None,
         status: str | None = None,
         q: str | None = None,
+        owner_id: int | None = None,
     ) -> list[Pensioner]:
-        """All pensioners matching the filters (None = no filter), newest first."""
+        """All pensioners matching the filters (None = no filter), newest first.
+
+        owner_id: only records created by this user (used for volunteers).
+        """
         statement = select(Pensioner)
+        if owner_id is not None:
+            statement = statement.where(Pensioner.created_by_id == owner_id)
         if city is not None:
             statement = statement.where(func.lower(Pensioner.city) == func.lower(city))
         if help_reason is not None:
