@@ -38,18 +38,58 @@ Stop the database with `docker compose stop db` (or `docker compose down` for ev
 > Port 8000 can be used by only one backend at a time. If the Docker backend is running,
 > stop it first (`docker compose stop backend`) before starting the local one.
 
+## Demo accounts
+
+Seeded on every reset from `app/seed_data/users.csv`. **Demo passwords, synthetic data only.**
+
+| Username | Role | Password | Sees in the seed data |
+|---|---|---|---|
+| `staff` | staff | `demo1234` | all 20 records |
+| `volunteer1` | volunteer | `demo1234` | their own 8 records |
+| `volunteer2` | volunteer | `demo1234` | their own 10 records |
+
+**In `/docs`:** click **Authorize**, enter a username and password (leave the other fields empty), then *Authorize*.
+Every *Try it out* call then sends the token.
+
 ## API
 
 All routes are under `/api`. The full, always up-to-date description is at http://localhost:8000/docs.
 
-| Method | Path | Result |
+| Method | Path | Login | Result |
+|---|---|---|---|
+| GET | `/api/health` | – | 200 `{"status": "ok"}`, or 503 if the database is unreachable |
+| POST | `/api/auth/login` | – | **Form fields** `username`, `password` (not JSON). 200 `{"access_token": "...", "token_type": "bearer"}`, or 401 |
+| GET | `/api/auth/me` | ✓ | 200 `{"id", "username", "full_name", "role"}` |
+| GET | `/api/pensioners?city=&help_reason=&status=&q=` | ✓ | 200, list (newest first). All filters optional. Volunteers: own records only. |
+| GET | `/api/pensioners/{id}` | ✓ | 200, or 404 (also for another volunteer's record) |
+| POST | `/api/pensioners` | ✓ | 201 with the created record, or 422 |
+| PUT | `/api/pensioners/{id}` | ✓ | 200 (full replacement), 404 or 422 |
+| DELETE | `/api/pensioners/{id}` | ✓ staff | 204, 404, or 403 for volunteers |
+
+**Login (✓):** send `Authorization: Bearer <access_token>`. Without a valid token: 401.
+- Tokens are valid for 8 hours; there are no refresh tokens. The token holds only the user id: the user is
+  loaded on every request, so a deactivated user is locked out immediately.
+- Every failed login gets the same 401 `Incorrect username or password` (unknown user, wrong password or inactive
+  user), and an unknown username takes as long as a wrong password, so neither reveals which usernames exist.
+- An invalid, tampered or expired token: 401 `Could not validate credentials`. Missing token: 401 `Not authenticated`.
+- Records include `created_by` and `updated_by` as `{"id", "username", "full_name"}`, set from the token.
+
+## Permissions
+
+Enforced by the backend (in `services/pensioner_service.py`), whatever the frontend shows or hides.
+
+| Action | `volunteer` | `staff` |
 |---|---|---|
-| GET | `/api/health` | 200 `{"status": "ok"}`, or 503 if the database is unreachable |
-| GET | `/api/pensioners?city=&help_reason=&status=&q=` | 200, list (newest first). All filters optional. |
-| GET | `/api/pensioners/{id}` | 200, or 404 |
-| POST | `/api/pensioners` | 201 with the created record, or 422 |
-| PUT | `/api/pensioners/{id}` | 200 (full replacement), 404 or 422 |
-| DELETE | `/api/pensioners/{id}` | 204, or 404 |
+| Create a record | ✓ | ✓ |
+| List, view, edit | only their own (`created_by` = them) | all |
+| Delete | – (403) | ✓ |
+
+- A volunteer asking for **another volunteer's record** (or a staff-created one) gets **404 `Pensioner not found`**,
+  exactly like a record that doesn't exist, so record ids can't be probed.
+- A volunteer **deleting** anything gets **403 `Only staff can delete records`**. The role is checked before the
+  record is looked up, so the 403 doesn't reveal whether the id exists either.
+- When staff edit a volunteer's record, only `updated_by` changes: the volunteer still sees it.
+- The volunteer's list is filtered in the database query; the list filters work within their own records.
 
 Validation rules (all enforced by the backend, whatever the frontend does):
 - `full_name`, `address`, `city` are required; spaces are trimmed, so a value of only spaces is rejected.
@@ -57,12 +97,14 @@ Validation rules (all enforced by the backend, whatever the frontend does):
 - `help_reasons`: at least one of `company`, `shopping`, `prepared_food`, no duplicates.
 - `schedule`: list of `{"day": "mon".."sun", "start": "HH:MM", "end": "HH:MM"}`, `start` before `end`,
   no overlapping slots on the same day (slots that only touch, like 10:00–12:00 and 12:00–14:00, are fine).
-- `status`, `id`, `created_at`, `updated_at` are set by the server. Sending them (or any unknown field) is a 422.
+- `status`, `id`, `created_by`, `updated_by`, `created_at`, `updated_at` are set by the server.
+  Sending them (or any unknown field) is a 422.
 
 ## Resetting the database (seed)
 
-`app/seed.py` **drops all tables**, creates them again and inserts the synthetic pensioners from
-`app/seed_data/pensioners.csv` (made-up Bulgarian names, addresses and phone numbers, never real people).
+`app/seed.py` **drops all tables**, creates them again and inserts the demo accounts from `app/seed_data/users.csv`
+and the synthetic pensioners from `app/seed_data/pensioners.csv` (made-up Bulgarian names, addresses and phone
+numbers, never real people).
 
 - **In Docker** it runs automatically on every start of the backend container, before the server.
   Every `docker compose up` starts from the same known data.
@@ -72,17 +114,28 @@ Validation rules (all enforced by the backend, whatever the frontend does):
   ```
   `uvicorn --reload` never resets anything.
 
-The whole CSV is read and validated (with the same rules as the API) **before** the database is touched.
-The reset itself runs in one transaction: if it fails, the database stays as it was. If another connection is
-using the tables (e.g. an uncommitted DBeaver transaction), it gives up after 5 s with a clear message.
+Both CSVs are read and validated **before** the database is touched. The reset itself runs in one transaction:
+if it fails, the database stays as it was. If another connection is using the tables (e.g. an uncommitted
+DBeaver transaction), it gives up after 5 s with a clear message.
 
-### The seed CSV (`app/seed_data/pensioners.csv`)
+### The seed CSVs (`app/seed_data/`)
 
-One pensioner per row. UTF-8 (Excel's "CSV UTF-8" works too), separator `;`.
+One record per row. UTF-8 (Excel's "CSV UTF-8" works too), separator `;`, columns in any order.
+A value containing `;` must be in double quotes. A bad row stops the seed with the file name, the row number
+(as Excel shows it, the header is row 1) and the problem, e.g. `pensioners.csv, row 7: schedule.0: start must be before end`.
+
+**`users.csv`**: `username;full_name;role;password`
+
+| Column | Format |
+|---|---|
+| `username` | lower-case letters, digits, `.` `_` `-`, 3–50 characters, unique |
+| `role` | `volunteer` / `staff` |
+| `password` | demo password in plain text, at least 8 characters. Only its Argon2 hash goes into the database. |
+
+**`pensioners.csv`**: `full_name;address;city;phone;help_reasons;schedule;notes;consent_given;status;days_ago;created_by`
 
 ```
-full_name;address;city;phone;help_reasons;schedule;notes;consent_given;status;days_ago
-Иван Петров Георгиев;ул. Шипка 12, ет. 3, ап. 7;София;02 000 0101;company|shopping;mon 10:00-12:00|thu 15:00-17:00;Живее сам.;true;new;45
+Иван Петров Георгиев;ул. Шипка 12, ет. 3, ап. 7;София;02 000 0101;company|shopping;mon 10:00-12:00|thu 15:00-17:00;Живее сам.;true;new;45;volunteer1
 ```
 
 | Column | Format |
@@ -93,14 +146,13 @@ full_name;address;city;phone;help_reasons;schedule;notes;consent_given;status;da
 | `consent_given` | `true` / `false` |
 | `status` | `new` / `exported`. Empty = `new`. |
 | `days_ago` | how many days before the seed run the record was "created", so the data always looks recent |
+| `created_by` | a username from `users.csv` (also used as `updated_by`) |
 
-A value containing `;` must be in double quotes. A bad row stops the seed with the file name, the row number
-(as Excel shows it, the header is row 1) and the problem, e.g. `pensioners.csv, row 7: schedule.0: start must be before end`.
-
-The data includes, on purpose:
+The pensioner data includes, on purpose:
+- records of both volunteers (8 and 10) and of staff (2), so "own records only" is visible;
 - records in every status, with and without consent, with and without a schedule;
-- two likely duplicates for the duplicates report: rows 2 and 15 (same name and city, written differently),
-  rows 3 and 16 (same phone number).
+- two likely duplicates for the duplicates report, each entered by the *other* volunteer (who can't see the
+  original): rows 2 and 15 (same name and city, written differently), rows 3 and 16 (same phone number).
 
 ## Looking at the database
 
@@ -121,6 +173,7 @@ Settings come from environment variables. Each one has a development default, so
 | Variable | Default | Notes |
 |---|---|---|
 | `DATABASE_URL` | `postgresql+psycopg://pomogni:pomogni@127.0.0.1:5432/pomogni` | In Docker Compose it points to the `db` service instead. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection hangs for seconds. |
+| `JWT_SECRET` | a fixed development value | Signs the login tokens. **Development only**: anyone who knows it can forge tokens. A real deployment must set a long random value. |
 
 ## Dependencies
 
@@ -135,8 +188,11 @@ backend/
 │   ├── main.py        FastAPI app: creates tables at startup, error handlers, routers under /api
 │   ├── config.py      settings from environment variables
 │   ├── db.py          engine, session factory, Base, get_db dependency
-│   ├── enums.py       fixed value sets (help reasons, weekdays, status)
+│   ├── dependencies.py  get_current_user (login required) and other shared dependencies
+│   ├── security.py    password hashing (Argon2) and login tokens (JWT)
+│   ├── enums.py       fixed value sets (help reasons, weekdays, status, user role)
 │   ├── seed.py        reset the database + insert synthetic data (python -m app.seed)
+│   ├── seed_data/     users.csv, pensioners.csv
 │   ├── routers/       HTTP layer: routes, status codes          (Router)
 │   ├── schemas/       Pydantic: what the API accepts/returns    (validation, trust boundary)
 │   ├── services/      business rules                            (Service)

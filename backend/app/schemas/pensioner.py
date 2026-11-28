@@ -10,6 +10,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
 from app.enums import HelpReason, PensionerStatus, Weekday
+from app.schemas.user import UserSummary
 
 
 class ScheduleSlot(BaseModel):
@@ -42,7 +43,8 @@ class ScheduleSlot(BaseModel):
 class PensionerIn(BaseModel):
     """Request body for creating (POST) and fully replacing (PUT) a pensioner.
 
-    `status`, `id` and the timestamps are set by the server: sending them is a 422 error.
+    `status`, `id`, `created_by`, `updated_by` and the timestamps are set by the server:
+    sending them is a 422 error.
     """
 
     # extra="forbid": unknown fields are rejected (422), not silently ignored.
@@ -110,6 +112,8 @@ class PensionerOut(BaseModel):
     notes: str | None
     consent_given: bool
     status: PensionerStatus
+    created_by: UserSummary
+    updated_by: UserSummary
     created_at: datetime
     updated_at: datetime
 
