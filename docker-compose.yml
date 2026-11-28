@@ -1,0 +1,40 @@
+# Starts the whole prototype:  docker compose up --build
+# Every value has a default (${VAR:-default}), so no .env file is needed.
+# The default password is acceptable only because the data is synthetic and the DB
+# is reachable only from this machine. A real deployment must set its own.
+
+name: pomogni-dnes
+
+services:
+  db:
+    # Debian-based image (not alpine), so Cyrillic sorting and case-insensitive search work.
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${DB_USER:-pomogni}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-pomogni}
+      POSTGRES_DB: ${DB_NAME:-pomogni}
+    # Published on 127.0.0.1 ONLY, so the backend can run locally (outside Docker) during
+    # development. Other machines cannot reach it. (The architecture doc says "not published";
+    # this deviation was agreed on 2026-11-28.)
+    ports:
+      - "127.0.0.1:5432:5432"
+    # "Ready" = accepts TCP connections. -h 127.0.0.1 matters: during first-time setup Postgres
+    # runs a temporary server without TCP, which would otherwise already count as ready.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    # No named volume: the backend resets and reseeds the tables on every start (added in step 3).
+
+  backend:
+    build: ./backend
+    environment:
+      # Inside the Compose network the database's host name is the service name `db`.
+      DATABASE_URL: postgresql+psycopg://${DB_USER:-pomogni}:${DB_PASSWORD:-pomogni}@db:5432/${DB_NAME:-pomogni}
+    ports:
+      - "127.0.0.1:8000:8000"
+    # Start only after the db health check passes, otherwise the backend may start too early.
+    depends_on:
+      db:
+        condition: service_healthy

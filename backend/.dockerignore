@@ -1,0 +1,11 @@
+# Files NOT sent to Docker when building the backend image.
+# .venv/ matters most: the local Windows environment must not overwrite the Linux one
+# that `uv sync` creates inside the image.
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+Dockerfile
+.dockerignore
