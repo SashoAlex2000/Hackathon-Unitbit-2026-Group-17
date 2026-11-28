@@ -1,0 +1,13 @@
+# backend/.gitignore: Python-specific rules.
+# Repo-wide rules (.env, editors, OS files, logs) are in the root .gitignore.
+# uv.lock and .python-version ARE committed: they pin the exact package and Python versions.
+
+# Virtual environment (created by `uv sync` / `uv add`)
+.venv/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Test cache
+.pytest_cache/
