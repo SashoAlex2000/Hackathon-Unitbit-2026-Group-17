@@ -1,0 +1,9 @@
+# Files Docker must not copy into the image (the build context is this folder).
+
+# Installed inside the image by `npm ci`. A copy from Windows would have the wrong native binaries.
+node_modules/
+# Build output, not used: the container runs the dev server.
+dist/
+# Personal local settings (e.g. .env.local) must not change how the container behaves.
+*.local
+*.log
