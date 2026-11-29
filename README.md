@@ -88,11 +88,11 @@ If a port is already in use, for example by a locally installed PostgreSQL on `5
 
 ## 2. Get the code
 
-You need access to the GitLab repository.
+The code is on GitHub: https://github.com/SashoAlex2000/Hackathon-Unitbit-2026-Group-17
 
 ```
-git clone <repo-url>
-cd <repo-folder>
+git clone https://github.com/SashoAlex2000/Hackathon-Unitbit-2026-Group-17.git
+cd Hackathon-Unitbit-2026-Group-17
 ```
 
 All commands below start from this **repository root**, unless they say otherwise.
