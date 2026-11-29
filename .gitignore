@@ -27,5 +27,8 @@ desktop.ini
 # --- Logs ---
 *.log
 
-# --- Data files (seeds, exports): not committed for now, see open decision on seed data ---
+# --- Data files: never commit exports (they contain personal data) ---
 *.csv
+# Exception: the synthetic seed data (made-up people, part of the prototype) is committed on purpose.
+# Without it a fresh clone can't seed the database and nobody can log in.
+!backend/app/seed_data/*.csv
