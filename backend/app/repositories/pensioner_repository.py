@@ -1,8 +1,9 @@
 """Database access for pensioners: SQLAlchemy queries only, no business rules."""
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.enums import PensionerStatus
 from app.models import Pensioner
 
 
@@ -49,6 +50,19 @@ class PensionerRepository:
     def save(self, pensioner: Pensioner) -> Pensioner:
         """Store changes made to a pensioner loaded from this repository."""
         return self._commit(pensioner)
+
+    def mark_exported(self, pensioner_ids: list[int]) -> None:
+        """Set status = exported for these records, in one UPDATE, and commit.
+
+        updated_at is kept as it was (an export is not an edit of the record; without this,
+        the column's onupdate would set it to now()). updated_by isn't touched either.
+        """
+        self.session.execute(
+            update(Pensioner)
+            .where(Pensioner.id.in_(pensioner_ids))
+            .values(status=PensionerStatus.EXPORTED, updated_at=Pensioner.updated_at)
+        )
+        self.session.commit()
 
     def delete(self, pensioner: Pensioner) -> None:
         self.session.delete(pensioner)
