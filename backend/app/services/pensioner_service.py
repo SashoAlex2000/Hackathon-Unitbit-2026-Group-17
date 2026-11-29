@@ -4,9 +4,10 @@ Permissions (all enforced here, whatever the frontend shows):
 | Action            | volunteer                       | staff |
 | create            | yes                             | yes   |
 | list, view, edit  | only their own (created_by=me)  | all   |
+| change consent    | no (403)                        | yes   |
 | delete            | no (403)                        | yes   |
 
-Export/consent rules (step 6) are added here too. The service only talks to the repository,
+The export has its own service (export_service.py). The service only talks to the repository,
 so it can be tested with a fake repository.
 """
 
@@ -34,7 +35,8 @@ class PensionerService:
         return pensioner
 
     def create_pensioner(self, data: PensionerIn, user: User) -> Pensioner:
-        # Every new record starts as "new"; only the export (step 6) changes it.
+        _check_consent_change(user, current=False, requested=data.consent_given)
+        # Every new record starts as "new"; only the export changes it.
         # created_by / updated_by come from the logged-in user, never from the request.
         pensioner = Pensioner(
             **_to_columns(data), status=PensionerStatus.NEW, created_by=user, updated_by=user
@@ -43,6 +45,7 @@ class PensionerService:
 
     def update_pensioner(self, pensioner_id: int, data: PensionerIn, user: User) -> Pensioner:
         pensioner = self.get_pensioner(pensioner_id, user)  # 404 if the user may not see it
+        _check_consent_change(user, current=pensioner.consent_given, requested=data.consent_given)
         for column, value in _to_columns(data).items():
             setattr(pensioner, column, value)
         pensioner.updated_by = user  # created_by stays: the volunteer keeps seeing their record
@@ -58,6 +61,13 @@ class PensionerService:
 
 def _can_see(user: User, pensioner: Pensioner) -> bool:
     return user.is_staff or pensioner.created_by_id == user.id
+
+
+def _check_consent_change(user: User, *, current: bool, requested: bool) -> None:
+    """Consent is gathered by the partner NGOs and reported to our law department, so only staff
+    record it. A volunteer must send the current value (False for a new record), otherwise 403."""
+    if requested != current and not user.is_staff:
+        raise PermissionDeniedError("Only staff can change consent")
 
 
 def _to_columns(data: PensionerIn) -> dict:

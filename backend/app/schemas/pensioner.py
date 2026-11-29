@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
-from app.enums import HelpReason, PensionerStatus, Weekday
+from app.enums import ExportFormat, HelpReason, PensionerStatus, Weekday
 from app.schemas.user import UserSummary
 
 
@@ -135,3 +135,12 @@ class PensionerFilters(BaseModel):
         if isinstance(data, dict):
             return {key: value for key, value in data.items() if not (isinstance(value, str) and not value.strip())}
         return data
+
+
+class ExportParams(PensionerFilters):
+    """Query parameters of POST /api/export: the list filters plus the file format.
+
+    No filters = all records, whatever their status or consent.
+    """
+
+    format: ExportFormat = Field(default=ExportFormat.XLSX, description="xlsx (for people) or csv (for other systems)")

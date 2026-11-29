@@ -65,6 +65,7 @@ All routes are under `/api`. The full, always up-to-date description is at http:
 | POST | `/api/pensioners` | ✓ | 201 with the created record, or 422 |
 | PUT | `/api/pensioners/{id}` | ✓ | 200 (full replacement), 404 or 422 |
 | DELETE | `/api/pensioners/{id}` | ✓ staff | 204, 404, or 403 for volunteers |
+| POST | `/api/export?format=xlsx\|csv&city=&help_reason=&status=&q=` | ✓ staff | 200 file download, 403 for volunteers, 404 if nothing matches. See *Export*. |
 
 **Login (✓):** send `Authorization: Bearer <access_token>`. Without a valid token: 401.
 - Tokens are valid for 8 hours; there are no refresh tokens. The token holds only the user id: the user is
@@ -82,7 +83,9 @@ Enforced by the backend (in `services/pensioner_service.py`), whatever the front
 |---|---|---|
 | Create a record | ✓ | ✓ |
 | List, view, edit | only their own (`created_by` = them) | all |
+| Change `consent_given` | – (403) | ✓ |
 | Delete | – (403) | ✓ |
+| Export | – (403) | ✓ |
 
 - A volunteer asking for **another volunteer's record** (or a staff-created one) gets **404 `Pensioner not found`**,
   exactly like a record that doesn't exist, so record ids can't be probed.
@@ -90,6 +93,36 @@ Enforced by the backend (in `services/pensioner_service.py`), whatever the front
   record is looked up, so the 403 doesn't reveal whether the id exists either.
 - When staff edit a volunteer's record, only `updated_by` changes: the volunteer still sees it.
 - The volunteer's list is filtered in the database query; the list filters work within their own records.
+- **Consent** is gathered by the partner NGOs and reported to the law department, so only staff record it.
+  A volunteer must send `consent_given: false` when creating, and the current value when editing (the form
+  sends it back unchanged); a different value gets **403 `Only staff can change consent`**.
+
+## Export
+
+`POST /api/export` (staff only). POST, not GET, because it changes data: the exported records are marked as
+`exported` (status = "sent to a partner at least once").
+
+- **Always all records matching the filters**, whatever their status or consent: different partner NGOs can ask
+  for the same records, and partners gather the consent themselves. No filters = all records.
+- Filters: the same as the list (`city`, `help_reason`, `status`, `q`), plus `format=xlsx` (default) or `format=csv`.
+- Response headers: `Content-Disposition: attachment; filename="pomogni-export-2026-11-28-1930-UTC.xlsx"` and
+  `X-Export-Count: <number of records>`. 404 `No records match these filters` if nothing matches.
+- The file is built before the records are marked, so a failed export marks nothing. Marking doesn't change
+  `updated_at` / `updated_by` (an export isn't an edit).
+- In `/docs`, *Try it out* on `POST /api/export` shows a **Download file** link.
+
+**File content** (Bulgarian, for the partner NGOs), one row per pensioner, sorted by city then name:
+
+| ID | Име | Адрес | Град | Телефон | Нужда от помощ | График | Бележки | Съгласие |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Иван Петров Георгиев | ул. Шипка 12, … | София | 02 000 0101 | Компания, Пазаруване | Пн 10:00-12:00, Чт 15:00-17:00 | Живее сам… | Да |
+
+- **.xlsx (for people)**: bold header row that stays visible when scrolling, filter buttons, column widths. All text
+  is stored as text, so phone numbers keep their leading zero.
+- **CSV (for other systems)**: UTF-8 with BOM and `;`, so Excel with Bulgarian settings shows the Cyrillic correctly.
+  Excel still drops the leading zero of a phone number typed without spaces (e.g. `0888123456`): use .xlsx for people.
+- **Formula injection** is blocked: a value starting with `=` `+` `-` `@` (e.g. a note `=HYPERLINK(...)`) would run as a
+  formula in Excel. The .xlsx stores it as plain text; the CSV puts an apostrophe in front of it (`'+359 …`).
 
 Validation rules (all enforced by the backend, whatever the frontend does):
 - `full_name`, `address`, `city` are required; spaces are trimmed, so a value of only spaces is rejected.

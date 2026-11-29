@@ -27,6 +27,11 @@ class PensionerStatus(StrEnum):
     EXPORTED = "exported"
 
 
+class ExportFormat(StrEnum):
+    XLSX = "xlsx"
+    CSV = "csv"
+
+
 class UserRole(StrEnum):
     VOLUNTEER = "volunteer"  # creates records; sees and edits only their own (step 5)
     STAFF = "staff"  # sees all records; can also delete and export (step 5)

@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app import models  # noqa: F401  (registers the tables in Base.metadata)
 from app.db import Base, engine
-from app.routers import auth, health, pensioners
+from app.routers import auth, export, health, pensioners
 from app.services.errors import AuthenticationError, NotFoundError, PermissionDeniedError
 
 
@@ -55,3 +55,4 @@ async def authentication_error_handler(_request: Request, exc: AuthenticationErr
 app.include_router(health.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(pensioners.router, prefix="/api")
+app.include_router(export.router, prefix="/api")
