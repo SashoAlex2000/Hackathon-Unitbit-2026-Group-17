@@ -11,3 +11,7 @@ __pycache__/
 
 # Test cache
 .pytest_cache/
+
+# Coverage data from `pytest --cov`
+.coverage
+htmlcov/

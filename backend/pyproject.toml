@@ -20,3 +20,11 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.coverage.run]
+# `uv run pytest --cov` measures the app code only, not the tests.
+source = ["app"]

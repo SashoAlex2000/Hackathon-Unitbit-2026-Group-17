@@ -231,11 +231,45 @@ backend/
 │   ├── services/      business rules                            (Service)
 │   ├── repositories/  SQLAlchemy queries only                   (Repository)
 │   └── models/        SQLAlchemy tables                         (Model)
+├── tests/
+│   ├── conftest.py    points the app at the test database (pomogni_test)
+│   ├── unit/          unit tests (fake repositories in fakes.py)
+│   └── api/           API integration tests (TestClient + test database)
 ├── Dockerfile
-├── pyproject.toml     dependencies
+├── pyproject.toml     dependencies (+ pytest and coverage settings)
 └── uv.lock            exact versions of all packages (committed)
 ```
 
 ## Tests
 
-Planned for a later step.
+pytest, 181 tests, about 99% of the app code covered.
+
+**Run them**
+- Locally (from `backend/`, with the database running: `docker compose up -d db`):
+  ```
+  uv run pytest
+  uv run pytest --cov --cov-report=term-missing     # with a coverage report
+  uv run pytest tests/unit                          # unit tests only: no database needed
+  ```
+- In Docker (with the stack running, `docker compose up`):
+  ```
+  docker compose exec backend pytest
+  ```
+
+**Test database.** The tests never touch the demo data. They use a separate database on the same PostgreSQL
+server, `<app database>_test` (`pomogni_test`), which `tests/conftest.py` sets up before the app connects and which
+is created automatically if it doesn't exist. The API tests empty all its tables before every test, so each test
+starts from an empty database and every request commits for real, as in production.
+
+**Two kinds of tests**
+
+| Folder | Kind | What runs | Covers |
+|---|---|---|---|
+| `tests/unit/` | unit tests (120) | one function or class; services get a **fake repository** (`tests/unit/fakes.py`), no database, no HTTP | validation rules (schemas), password hashing and tokens, the business rules of every service (permissions, consent, export), the export file builder, the seed CSV loader |
+| `tests/api/` | API integration tests (61) | FastAPI's `TestClient` sends HTTP requests into the app in the same process: routing, login, validation, service, repository and real SQL on the test database | every endpoint and status code, the SQL filters (Cyrillic search, array filter), roles (404/403), the export files and marking, the database reset and its lock timeout |
+
+There are no end-to-end (browser) tests in the backend: the clean-machine checklist in `run-and-verify.md` is the
+manual end-to-end acceptance test.
+
+**The tests do fail when a rule breaks.** Checked by breaking three rules on purpose (volunteers seeing every record,
+volunteers deleting, no CSV formula guard): each one made both the unit and the API tests fail.
