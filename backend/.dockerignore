@@ -9,3 +9,7 @@ __pycache__/
 .env.*
 Dockerfile
 .dockerignore
+
+# Coverage data from `pytest --cov`
+.coverage
+htmlcov/
