@@ -38,3 +38,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    environment:
+      # The Vite dev server forwards /api requests to this address (see frontend/vite.config.js).
+      # Inside the Compose network the backend's host name is the service name `backend`.
+      API_URL: http://backend:8000
+    # The UI: open http://localhost:5173. Published on 127.0.0.1 only, like the other services.
+    ports:
+      - "127.0.0.1:5173:5173"
+    # Start after the backend, so /api requests have somewhere to go.
+    depends_on:
+      - backend
